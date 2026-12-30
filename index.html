@@ -409,7 +409,7 @@ const GUIDE_URL = 'https://raw.githubusercontent.com/' + GITHUB_USER + '/' + GIT
 // ── Azure Status API ─────────────────────────────────────────────────────────
 async function writeStatus(email) {
   // If category/action/draftBody provided, also update the emails table
-  if (email.category || email.action || email.draftBody) {
+  if (email.category || email.action || email.draftBody || email.fwdMsg || email.status) {
     try {
       const em = emails.find(x => String(x.id) === String(email.id));
       if (em) {
@@ -421,9 +421,11 @@ async function writeStatus(email) {
             id: String(em.id),
             category: email.category || em.category || '',
             action: email.action || em.action || '',
+            status: email.status || em.status || '',
             draftBody: email.draftBody || em.finalReply || em.draftBody || '',
             routeTo: email.routeTo !== undefined ? email.routeTo : (em.routeTo || ''),
-            routeToCC: email.routeToCC !== undefined ? email.routeToCC : (em.routeToCC || '')
+            routeToCC: email.routeToCC !== undefined ? email.routeToCC : (em.routeToCC || ''),
+            fwdMsg: email.fwdMsg !== undefined ? email.fwdMsg : (em.fwdMsg || '')
           })
         });
       }
@@ -873,9 +875,9 @@ const INFO_BAR = '<div style="background:var(--surface);border:1px solid var(--b
   '</div>';
 
 function render() {
-  const pending = emails.filter(e => (!e.status || e.status === 'Pending' || e.status === 'OpinionReceived') && e.category !== 'reply' && e.status !== 'Ignored' && e.status !== 'Sent' && e.status !== 'Forwarded' && e.status !== 'Approved' && !(e.from||'').toLowerCase().endsWith('@panzi.org'));
+  const pending = emails.filter(e => (!e.status || e.status === 'Pending' || e.status === 'OpinionReceived') && e.category !== 'reply' && e.status !== 'Ignored' && e.status !== 'Sent' && e.status !== 'Forwarded' && e.status !== 'Approved' && e.status !== 'OpinionSent' && e.status !== 'PendingOpinion' && !(e.from||'').toLowerCase().endsWith('@panzi.org'));
   const approved = emails.filter(e => e.status === 'Approved' || e.status === 'Forwarded');
-  const allDone = emails.filter(e => ['Sent','Ignored','Drafted','Processing','PendingOpinion'].includes(e.status));
+  const allDone = emails.filter(e => ['Sent','Ignored','Drafted','Processing','PendingOpinion','OpinionSent'].includes(e.status));
   const conversations = emails.filter(e => e.status === 'Forwarded' || e.category === 'reply' || e.status === 'ExternalReply');
 
   ['pending','approved'].forEach(k => {
@@ -884,7 +886,7 @@ function render() {
   });
   const an = document.getElementById('n-archive');
   if(an) an.textContent = allDone.length;
-  const supportEmails = emails.filter(e => e.status === 'PendingOpinion' || e.status === 'OpinionReceived');
+  const supportEmails = emails.filter(e => e.status === 'PendingOpinion' || e.status === 'OpinionSent' || e.status === 'OpinionReceived');
   const sn = document.getElementById('n-support');
   if(sn) sn.textContent = supportEmails.length;
   const cn = document.getElementById('n-conversations');
@@ -1003,8 +1005,8 @@ function renderArchive(main, items) {
 }
 
 function summaryCard(e) {
-  const statusColors={'Sent':'var(--green-l)/var(--green)','Forwarded':'var(--blue-l)/var(--blue)','Ignored':'var(--bg)/var(--text2)','Processing':'var(--orange-l)/var(--orange)','PendingOpinion':'var(--blue-l)/var(--blue)'};
-  const statusLabels={'Sent':'&#8617; Replied','Forwarded':'&#8599; Forwarded','Ignored':'&#10005; Ignored','Processing':'&#8987; Sending...','PendingOpinion':'&#128172; Opinion Requested'};
+  const statusColors={'Sent':'var(--green-l)/var(--green)','Forwarded':'var(--blue-l)/var(--blue)','Ignored':'var(--bg)/var(--text2)','Processing':'var(--orange-l)/var(--orange)','PendingOpinion':'var(--blue-l)/var(--blue)','OpinionSent':'var(--blue-l)/var(--blue)'};
+  const statusLabels={'Sent':'&#8617; Replied','Forwarded':'&#8599; Forwarded','Ignored':'&#10005; Ignored','Processing':'&#8987; Sending...','PendingOpinion':'&#128172; Opinion Requested','OpinionSent':'&#128172; Opinion Requested'};
   const [bg,col]=(statusColors[e.status]||'var(--bg)/var(--text2)').split('/');
   const catLabel=CAT_LABELS[e.category]||e.category||'';
   const summary=e.reason?e.reason.substring(0,80)+(e.reason.length>80?'...':''):'';
@@ -1471,8 +1473,8 @@ function renderConversations(main, items) {
 
 function renderSupport(main) {
   const userEmail = (currentUser?.username || '').toLowerCase();
-  const all = emails.filter(e => e.status === 'PendingOpinion' || e.status === 'OpinionReceived');
-  const waiting = all.filter(e => e.status === 'PendingOpinion');
+  const all = emails.filter(e => e.status === 'PendingOpinion' || e.status === 'OpinionSent' || e.status === 'OpinionReceived');
+  const waiting = all.filter(e => e.status === 'PendingOpinion' || e.status === 'OpinionSent');
   const received = all.filter(e => e.status === 'OpinionReceived');
 
   let out = tabDesc('Support Requested', 'Emails where a team member has requested a supervisor\'s opinion before acting.');
@@ -2057,7 +2059,7 @@ async function openGetOpinion(id) {
       // Save to Azure with PendingOpinion status and supervisor details
       await writeStatus({
         id: em.id,
-        status: 'PendingOpinion',
+        status: 'OpinionSent',
         decidedBy,
         decidedAt: new Date().toISOString(),
         supervisorEmail: supervisor,
@@ -2068,7 +2070,7 @@ async function openGetOpinion(id) {
         emailBody: em.originalBody || '',
         requesterEmail: currentUser?.username || ''
       });
-      em.status = 'PendingOpinion';
+      em.status = 'OpinionSent';
       em.supervisorEmail = supervisor;
       em.proposedAction = action;
       em.opinionNotes = notes;
