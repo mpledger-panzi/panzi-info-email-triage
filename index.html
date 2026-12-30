@@ -1917,19 +1917,21 @@ function showMoreToggle(btn, divId) {
 
 async function translateEmail(event, id) {
   event.stopPropagation();
-  const btn = event.target;
+  const btn = event.target.closest('[data-action="translate-email"]') || event.target;
   const em = emails.find(x => String(x.id) === String(id));
   if (!em) return;
 
   // If already translated, toggle back to original
   if (em._translated) {
-    document.getElementById('orig-'+id).textContent = em.originalBody || '';
+    document.getElementById('orig-'+id).textContent = em._origBodyText || stripHtml(em.originalBody || '');
     em._translated = false;
     btn.innerHTML = '&#127760; Translate';
     return;
   }
 
-  const targetLang = (em.language === 'fr' || (em.originalBody||'').match(/[àâäéèêëîïôùûüç]/i)) ? 'English' : 'French';
+  const origText = stripHtml(em.originalBody || '');
+  em._origBodyText = origText;
+  const targetLang = (em.language === 'fr' || origText.match(/[àâäéèêëîïôùûüç]/i)) ? 'English' : 'French';
   btn.textContent = 'Translating...';
   btn.disabled = true;
 
@@ -1938,13 +1940,14 @@ async function translateEmail(event, id) {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
-        originalEmail: em.originalBody || '',
+        originalEmail: origText,
         currentDraft: '',
-        instructions: 'Translate the original email to ' + targetLang + '. Output only the translation, nothing else.'
+        instructions: 'Translate the following email to ' + targetLang + '. Output only the translation, nothing else, preserving the same tone.'
       })
     });
-    if (!res.ok) throw new Error('Translation failed');
+    if (!res.ok) throw new Error('Translation failed: ' + res.status);
     const data = await res.json();
+    if (!data.text) throw new Error('Empty response');
     document.getElementById('orig-'+id).textContent = data.text;
     em._translated = true;
     btn.innerHTML = '&#127760; Show original';
@@ -1958,7 +1961,7 @@ async function translateEmail(event, id) {
 
 async function translateDraft(event, id) {
   event.stopPropagation();
-  const btn = event.target;
+  const btn = event.target.closest('[data-action="translate-draft"]') || event.target;
   const em = emails.find(x => String(x.id) === String(id));
   if (!em) return;
 
