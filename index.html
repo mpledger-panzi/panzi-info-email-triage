@@ -812,6 +812,8 @@ function setupEvents() {
   else if (act === 'translate-email') translateEmail(e, id);
   else if (act === 'translate-draft') translateDraft(e, id);
   else if (act === 'conv-expand') { const em=emails.find(x=>String(x.id)===String(id)); if(em){em._convExpanded=!em._convExpanded;render();} }
+  else if (act === 'support-expand') { const em=emails.find(x=>String(x.id)===String(id)); if(em){em._supportExpanded=!em._supportExpanded;render();} }
+  else if (act === 'submit-opinion') { btn.disabled=true; btn.textContent='Submitting...'; submitOpinion(id); }
   else if (act === 'show-more') {
     e.stopPropagation();
     e.preventDefault();
@@ -1496,11 +1498,12 @@ function renderSupport(main) {
           '<span>Requested by: <strong>'+esc(e.decidedBy||'')+'</strong> → <strong>'+(e.supervisorEmail ? esc(e.supervisorEmail) : '<em style="color:var(--red)">no supervisor set</em>')+'</strong></span>' +
           '<button class="btn btn-ghost btn-sm" onclick="openGetOpinion(\''+e.id+'\')">&#9998; Edit</button>' +
         '</div>' +
-        (e.opinionNotes ? '<div style="font-size:12px;background:var(--surface);border-radius:6px;padding:8px 10px;margin-bottom:8px;"><strong>Notes:</strong> '+esc(e.opinionNotes)+'</div>' : '') +
+        (e.opinionNotes ? '<div style="font-size:12px;background:var(--surface);border-radius:6px;padding:8px 10px;margin-bottom:8px;"><strong>Notes / questions:</strong> '+esc(e.opinionNotes)+'</div>' : '') +
         (e.proposedAction ? '<div style="font-size:12px;background:var(--surface);border-radius:6px;padding:8px 10px;margin-bottom:8px;"><strong>Proposed action:</strong> '+esc(e.proposedAction.substring(0,200))+(e.proposedAction.length>200?'...':'')+'</div>' : '') +
+        (e.originalBody ? '<div style="margin-bottom:8px;"><button class="btn btn-ghost btn-sm" data-action="support-expand" data-id="'+e.id+'">'+(e._supportExpanded?'&#9650; Hide email':'&#9660; Show original email')+'</button>'+(e._supportExpanded?'<div style="font-size:12px;background:var(--surface);border-radius:6px;padding:10px;margin-top:6px;white-space:pre-wrap;max-height:300px;overflow-y:auto;">'+esc(stripHtml(e.originalBody))+'</div>':'')+'</div>' : '') +
         (isSupervisor ?
-          '<div style="margin-top:10px;"><textarea id="opinion-response-'+e.id+'" placeholder="Type your response or guidance here..." style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;min-height:70px;"></textarea>' +
-          '<div style="text-align:right;margin-top:6px;"><button class="btn btn-g btn-sm" id="submit-opinion-'+e.id+'" onclick="this.disabled=true;this.textContent=\'Submitting...\';submitOpinion('+e.id+');">&#10003; Submit Response</button></div></div>' : '') +
+          '<div style="margin-top:10px;"><textarea class="opinion-response-ta" data-id="'+e.id+'" placeholder="Type your response or guidance here..." style="width:100%;padding:8px;border-radius:6px;border:1.5px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;min-height:70px;"></textarea>' +
+          '<div style="text-align:right;margin-top:6px;"><button class="btn btn-g btn-sm" data-action="submit-opinion" data-id="'+e.id+'">&#10003; Submit Response</button></div></div>' : '') +
         '</div>';
     });
   }
@@ -1574,7 +1577,7 @@ async function sendConvReply(id) {
 }
 
 async function submitOpinion(id) {
-  const textarea = document.getElementById('opinion-response-'+id);
+  const textarea = document.querySelector('.opinion-response-ta[data-id="'+id+'"]');
   if (!textarea) return;
   const response = textarea.value.trim();
   if (!response) { toast('Please enter a response'); return; }
